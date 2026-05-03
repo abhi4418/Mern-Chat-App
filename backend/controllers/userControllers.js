@@ -74,12 +74,19 @@ const allUsers = asyncHandler(async (req, res) => {
   });
 
   
+const isValidPublicKey = (publicKey) => {
+    return publicKey &&
+        publicKey.kty === 'RSA' &&
+        typeof publicKey.n === 'string' &&
+        typeof publicKey.e === 'string';
+}
+
 const setPublicKey = asyncHandler(async (req, res) => {
-    const { userId, publicKey } = req.body;
-    if (!userId || !publicKey) {
-        return res.status(400).json({ message: 'userId and publicKey are required' });
+    const { publicKey } = req.body;
+    if (!isValidPublicKey(publicKey)) {
+        return res.status(400).json({ message: 'A valid RSA public key is required' });
     }
-    const user = await User.findById(userId);
+    const user = await User.findById(req.user._id);
     if (!user) {
         return res.status(404).json({ message: 'User not found' });
     }

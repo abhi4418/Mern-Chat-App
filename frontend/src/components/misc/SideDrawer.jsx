@@ -122,7 +122,7 @@ const SideDrawer = () => {
                         <MenuItem key={notif._id} onClick={()=>{
                             setSelectedChat(notif.chat) ;
                             setNotification(prevNotifications => prevNotifications.filter(n => n !== notif));
-                        }}>
+                        }}> 
                             {notif.chat.isGroupChat?`New Message in ${notif.chat.chatName}` : `New Message from ${getSender(user , notif.chat.users)}`}
                         </MenuItem>
                     ))}

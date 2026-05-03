@@ -6,10 +6,12 @@ import { AddIcon } from '@chakra-ui/icons';
 import ChatLoading from './ChatLoading';
 import { getSender } from '../config/ChatLogics';
 import GroupChatModal from './misc/GroupChatModal';
+import { decryptMessageContent, getLocalPlaintext, isEncryptedEnvelope } from '../utils/encryption';
 
 const MyChats = ({fetchAgain}) => {
   const [loggedUser , setLoggedUser] = useState() ;
-  const {user , setUser ,selectedChat ,setSelectedChat ,chats , setChats} = ChatState() ;
+  const [messagePreviews, setMessagePreviews] = useState({}) ;
+  const {user ,selectedChat ,setSelectedChat ,chats , setChats} = ChatState() ;
 
   const toast = useToast() ;
 
@@ -39,10 +41,50 @@ const MyChats = ({fetchAgain}) => {
     }
   }
 
+  const trimPreview = (content = '') => {
+    return content.length > 50 ? content.substring(0, 51) + "..." : content;
+  };
+
+  const isEncryptedContent = (content = '') => {
+    if (isEncryptedEnvelope(content)) return true;
+
+    try {
+      return Array.isArray(JSON.parse(content));
+    } catch {
+      return false;
+    }
+  };
+
+  const getLatestMessagePreview = (message) => {
+    if (messagePreviews[message._id]) return messagePreviews[message._id];
+    return isEncryptedContent(message.content) ? 'Decrypting...' : trimPreview(message.content);
+  };
+
   useEffect(()=>{
     setLoggedUser(JSON.parse(localStorage.getItem("userInfo"))) ;
     fetchChats() ;
   } , [fetchAgain])
+
+  useEffect(() => {
+    const decryptPreviews = async () => {
+      if (!user || !Array.isArray(chats)) return;
+
+      const previews = {};
+      await Promise.all(chats.map(async (chat) => {
+        if (!chat.latestMessage?._id) return;
+
+        const cachedPlaintext = getLocalPlaintext(chat.latestMessage._id);
+        const decryptedContent = cachedPlaintext ||
+          await decryptMessageContent(chat.latestMessage, chat, user);
+
+        previews[chat.latestMessage._id] = trimPreview(decryptedContent);
+      }));
+
+      setMessagePreviews(previews);
+    };
+
+    decryptPreviews();
+  }, [chats, user])
 
   return (
     <Box
@@ -109,9 +151,7 @@ const MyChats = ({fetchAgain}) => {
                     {chat.latestMessage?.sender?.name && (
                       <b>{chat.latestMessage.sender.name} : </b>
                     )}
-                    {chat.latestMessage.content.length > 50
-                      ? chat.latestMessage.content.substring(0, 51) + "..."
-                      : chat.latestMessage.content}
+                    {getLatestMessagePreview(chat.latestMessage)}
                   </Text>
                 )}
               </Box>

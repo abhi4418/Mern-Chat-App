@@ -11,6 +11,7 @@ import ScrollableChat from './ScrollableChat'
 import io from 'socket.io-client'
 import Lottie from 'react-lottie'
 import animationData from '../animations/typing.json'
+import { encryptMessageForChat, setLocalPlaintext } from '../utils/encryption'
 
 const ENDPOINT = import.meta.env.VITE_BACKEND_URL ;
 var socket , selectedChatCompare ;
@@ -130,71 +131,14 @@ const SingleChat = ({fetchAgain , setFetchAgain}) => {
           }
         } 
         setNewMessage("") ;
-        let encryptedContent = newMessage;
-        if (!selectedChat.isGroupChat) {
-          const recipient = selectedChat.users[0]._id === user._id ? selectedChat.users[1] : selectedChat.users[0];
-          const pubRes = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/user/${recipient._id}/publicKey`, config);
-          const publicKeyJwk = JSON.parse(pubRes.data.publicKey);
-          const importedPubKey = await window.crypto.subtle.importKey(
-            'jwk',
-            publicKeyJwk,
-            { name: 'RSA-OAEP', hash: 'SHA-256' },
-            true,
-            ['encrypt']
-          );
-          const encoder = new TextEncoder();
-          const encodedMsg = encoder.encode(newMessage);
-          const encrypted = await window.crypto.subtle.encrypt(
-            { name: 'RSA-OAEP' },
-            importedPubKey,
-            encodedMsg
-          );
-          encryptedContent = btoa(String.fromCharCode(...new Uint8Array(encrypted)));
-        } else {
-          const encoder = new TextEncoder();
-          const encodedMsg = encoder.encode(newMessage);
-          const encryptedArray = [];
-          for (const member of selectedChat.users) {
-            if (member._id === user._id) continue;
-            try {
-              const pubRes = await axios.get(`${import.meta.env.VITE_BACKEND_URL}/api/user/${member._id}/publicKey`, config);
-              const publicKeyJwk = JSON.parse(pubRes.data.publicKey);
-              const importedPubKey = await window.crypto.subtle.importKey(
-                'jwk',
-                publicKeyJwk,
-                { name: 'RSA-OAEP', hash: 'SHA-256' },
-                true,
-                ['encrypt']
-              );
-              const encrypted = await window.crypto.subtle.encrypt(
-                { name: 'RSA-OAEP' },
-                importedPubKey,
-                encodedMsg
-              );
-              const encryptedB64 = btoa(String.fromCharCode(...new Uint8Array(encrypted)));
-              encryptedArray.push({ userId: member._id, encrypted: encryptedB64 });
-            } catch (e) {
-              continue;
-            }
-          }
-          encryptedContent = JSON.stringify(encryptedArray);
-        }
+        const encryptedContent = await encryptMessageForChat(newMessage, selectedChat, user, config);
         const {data} = await axios.post(`${import.meta.env.VITE_BACKEND_URL}/api/message` , {
           content : encryptedContent , 
           chatId : selectedChat._id 
         } , config) ;
 
-        const localMessage = {
-          ...data,
-          content: newMessage,
-          sender: { _id: user._id, name: user.name, pic: user.pic },
-        };
-        setMessages([...messages , localMessage]) ;
-        try {
-          const sentPlaintexts = JSON.parse(localStorage.getItem('sentPlaintexts') || '{}');
-          sentPlaintexts[data._id] = newMessage;
-          localStorage.setItem('sentPlaintexts', JSON.stringify(sentPlaintexts));
-        } catch (e) {}
+        setLocalPlaintext(data._id, newMessage);
+        setMessages((prevMessages) => [...prevMessages, data]) ;
         socket.emit('new message' , data) ;
       }
        catch (error) {

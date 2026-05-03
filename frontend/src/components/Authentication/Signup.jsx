@@ -2,6 +2,7 @@ import { Button, FormControl, FormLabel, Input, VStack, useToast } from '@chakra
 import React, { useState } from 'react'
 import axios from 'axios'
 import {useHistory} from 'react-router-dom'
+import { ensureEncryptionKeys } from '../../utils/keys'
 
 const Signup = () => {
   
@@ -83,19 +84,18 @@ const Signup = () => {
         isClosable : true ,
         position : 'bottom'
       })
+      setLoading(false) ;
       return ;
     }
 
     try{
       const config = {
         headers : {
-          "Content-Type" : "application-json"
+          "Content-Type" : "application/json"
         }
       }
 
-      const res = await axios.post(`${import.meta.env.VITE_BACKEND_URL}/api/user` , {name , email , password , pic} ,{
-        config
-      }) ;
+      const res = await axios.post(`${import.meta.env.VITE_BACKEND_URL}/api/user` , {name , email , password , pic} , config) ;
 
       toast({
         title : "Registration is Successful" ,
@@ -105,35 +105,8 @@ const Signup = () => {
         position : 'bottom'
       })
 
-      localStorage.setItem('user-info' , JSON.stringify(res.data)) ;
-      // --- Begin RSA Key Generation and Upload ---
-      const generateAndStoreKeys = async () => {
-        // Check if private key already exists
-        if (!localStorage.getItem('privateKey')) {
-          // Generate RSA key pair
-          const keyPair = await window.crypto.subtle.generateKey({
-            name: "RSA-OAEP",
-            modulusLength: 2048,
-            publicExponent: new Uint8Array([1, 0, 1]),
-            hash: "SHA-256"
-          }, true, ["encrypt", "decrypt"]);
-
-          // Export and store private key (JWK)
-          const privateJwk = await window.crypto.subtle.exportKey('jwk', keyPair.privateKey);
-          localStorage.setItem('privateKey', JSON.stringify(privateJwk));
-
-          // Export and send public key (JWK)
-          const publicJwk = await window.crypto.subtle.exportKey('jwk', keyPair.publicKey);
-          await axios.post(`${import.meta.env.VITE_BACKEND_URL}/api/user/publicKey`, {
-            userId: res.data._id,
-            publicKey: publicJwk
-          }, {
-            headers: { Authorization: `Bearer ${res.data.token}` }
-          });
-        }
-      };
-      await generateAndStoreKeys();
-      // --- End RSA Key Generation and Upload ---
+      localStorage.setItem('userInfo' , JSON.stringify(res.data)) ;
+      await ensureEncryptionKeys(res.data);
       setLoading(false) ;
       history.push('/chats') ;
     }
